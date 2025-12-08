@@ -29,31 +29,52 @@ function App() {
   const isUrgent = timeLeft <= 5 && timeLeft > 0 && status === TimerStatus.RUNNING;
   const isFinished = timeLeft === 0;
 
-  // Sound Effect
-  const playDing = () => {
+  // Sound Effect - Confetti Cannon Pop
+  const playPop = () => {
     try {
       const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioContext) return;
       
       const ctx = new AudioContext();
+      const t = ctx.currentTime;
+
+      // 1. Thump (Oscillator)
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      // Bell sound parameters
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
-      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.05); // Drop slightly for impact
+      const oscGain = ctx.createGain();
       
-      // Envelope
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.6, ctx.currentTime + 0.02); // Attack
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2); // Decay
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
 
-      osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + 2.1);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(150, t);
+      osc.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+      
+      oscGain.gain.setValueAtTime(0.8, t);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+
+      osc.start(t);
+      osc.stop(t + 0.2);
+
+      // 2. Crack/Burst (Noise)
+      const bufferSize = ctx.sampleRate * 0.5;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1);
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const noiseGain = ctx.createGain();
+      
+      noise.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      
+      // Short, sharp burst
+      noiseGain.gain.setValueAtTime(0.4, t);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1); 
+
+      noise.start(t);
     } catch (e) {
       console.error("Audio playback failed", e);
     }
@@ -93,7 +114,7 @@ function App() {
   // Handle Finish (Sound)
   useEffect(() => {
     if (isFinished && !hasPlayedSoundRef.current) {
-      playDing();
+      playPop();
       hasPlayedSoundRef.current = true;
     }
   }, [isFinished]);

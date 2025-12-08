@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, Settings, ChevronRight, RotateCw } from 'lucide-react';
+import { Play, Pause, RotateCcw, Settings, ChevronRight, RotateCw, SkipForward } from 'lucide-react';
 import { TimerStatus } from '../types';
 
 interface ControlsProps {
@@ -67,7 +67,7 @@ const Controls: React.FC<ControlsProps> = ({
         )}
       </button>
 
-      {/* Next Round / Reset Game (Right of Center) */}
+      {/* Next Round / Skip (Right of Center) */}
       {isFinished ? (
          !isLastRound ? (
             <button
@@ -87,7 +87,13 @@ const Controls: React.FC<ControlsProps> = ({
             </button>
          )
       ) : (
-        <div className="w-16" /> /* Spacer to keep center alignment balanced */
+        <button
+          onClick={onNextRound}
+          className={`${buttonBaseClass} ${secondaryButtonClass} opacity-50 hover:opacity-100`}
+          title="Skip to Next Round"
+        >
+          <SkipForward className="w-8 h-8" />
+        </button>
       )}
 
     </div>
