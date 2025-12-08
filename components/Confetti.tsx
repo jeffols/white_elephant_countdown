@@ -18,7 +18,7 @@ const Confetti: React.FC = () => {
     window.addEventListener('resize', resizeCanvas);
 
     const particles: any[] = [];
-    const particleCount = 150;
+    const particleCount = 200; // Increased count for a denser single pop
     const colors = ['#ef4444', '#ffffff', '#fbbf24', '#3b82f6', '#10b981'];
 
     // Initialize particles
@@ -30,15 +30,15 @@ const Confetti: React.FC = () => {
       return {
         x: w / 2,
         y: h / 2,
-        vx: (Math.random() - 0.5) * 25, // Horizontal spread
-        vy: (Math.random() - 0.5) * 25 - 10, // Vertical spread with upward bias
+        vx: (Math.random() - 0.5) * 40, // Wider spread
+        vy: (Math.random() - 0.5) * 40 - 15, // Higher upward velocity for the pop
         size: Math.random() * 10 + 5,
         color: colors[Math.floor(Math.random() * colors.length)],
         rotation: Math.random() * 360,
         rotationSpeed: (Math.random() - 0.5) * 15,
-        gravity: 0.35,
+        gravity: 0.5, // Slightly heavier gravity for realistic fall
         drag: 0.95,
-        delay: Math.random() * 20 // Stagger start slightly
+        delay: Math.random() * 5 // Minimal delay for instant burst
       };
     }
 
@@ -48,36 +48,40 @@ const Confetti: React.FC = () => {
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       frames++;
+      
+      let activeParticles = 0;
 
       particles.forEach((p) => {
-        if (frames < p.delay) return;
+        // If delay passed, update physics
+        if (frames > p.delay) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += p.gravity;
+            p.vx *= p.drag;
+            p.vy *= p.drag;
+            p.rotation += p.rotationSpeed;
+        }
 
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += p.gravity;
-        p.vx *= p.drag;
-        p.vy *= p.drag;
-        p.rotation += p.rotationSpeed;
-
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rotation * Math.PI) / 180);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-        ctx.restore();
-
-        // Recycle particles for a continuous fountain effect
-        if (p.y > canvas.height + 50 || p.x < -50 || p.x > canvas.width + 50) {
-            // Reset to center to create a continuous "cannon" effect
-            const newP = createParticle(canvas.width, canvas.height, colors);
-            p.x = newP.x;
-            p.y = newP.y;
-            p.vx = newP.vx;
-            p.vy = newP.vy;
+        // Draw particle if it's waiting or still on screen
+        // We only count it as active if it hasn't fallen off the bottom
+        if (p.y < canvas.height + 50) {
+            activeParticles++;
+            
+            if (frames > p.delay) {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate((p.rotation * Math.PI) / 180);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+                ctx.restore();
+            }
         }
       });
 
-      animationId = requestAnimationFrame(render);
+      // Only continue animation loop if there are visible particles
+      if (activeParticles > 0) {
+        animationId = requestAnimationFrame(render);
+      }
     };
 
     render();
