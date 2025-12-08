@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { TimerConfig, TimerStatus } from './types';
 import SettingsModal from './components/SettingsModal';
 import Controls from './components/Controls';
+import Confetti from './components/Confetti';
 import { Gift } from 'lucide-react';
 
 const DEFAULT_CONFIG: TimerConfig = {
@@ -20,12 +21,43 @@ function App() {
   const [currentRound, setCurrentRound] = useState(DEFAULT_CONFIG.startRound);
   const [status, setStatus] = useState<TimerStatus>(TimerStatus.IDLE);
 
-  // Refs for accurate timing
+  // Refs for accurate timing and audio
   const timerIntervalRef = useRef<number | null>(null);
+  const hasPlayedSoundRef = useRef(false);
 
   // Derived State
   const isUrgent = timeLeft <= 5 && timeLeft > 0 && status === TimerStatus.RUNNING;
   const isFinished = timeLeft === 0;
+
+  // Sound Effect
+  const playDing = () => {
+    try {
+      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContext) return;
+      
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      // Bell sound parameters
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
+      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.05); // Drop slightly for impact
+      
+      // Envelope
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.6, ctx.currentTime + 0.02); // Attack
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2); // Decay
+
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 2.1);
+    } catch (e) {
+      console.error("Audio playback failed", e);
+    }
+  };
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -37,6 +69,7 @@ function App() {
   // Timer Logic
   useEffect(() => {
     if (status === TimerStatus.RUNNING && timeLeft > 0) {
+      hasPlayedSoundRef.current = false; // Reset sound flag when running
       timerIntervalRef.current = window.setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
@@ -57,12 +90,21 @@ function App() {
     };
   }, [status, timeLeft]);
 
+  // Handle Finish (Sound)
+  useEffect(() => {
+    if (isFinished && !hasPlayedSoundRef.current) {
+      playDing();
+      hasPlayedSoundRef.current = true;
+    }
+  }, [isFinished]);
+
   // Handlers
   const handleTogglePlay = () => {
     if (status === TimerStatus.FINISHED) {
       // If finished, restart the current round
       setTimeLeft(config.durationSeconds);
       setStatus(TimerStatus.RUNNING);
+      hasPlayedSoundRef.current = false;
     } else if (status === TimerStatus.RUNNING) {
       setStatus(TimerStatus.PAUSED);
     } else {
@@ -73,6 +115,7 @@ function App() {
   const handleResetRound = () => {
     setStatus(TimerStatus.IDLE);
     setTimeLeft(config.durationSeconds);
+    hasPlayedSoundRef.current = false;
   };
 
   const handleNextRound = () => {
@@ -80,12 +123,14 @@ function App() {
       setCurrentRound((prev) => prev + 1);
       setStatus(TimerStatus.IDLE);
       setTimeLeft(config.durationSeconds);
+      hasPlayedSoundRef.current = false;
     } else {
       // Game Over / Restart
       if (window.confirm("Game Finished! Start over?")) {
         setCurrentRound(1);
         setStatus(TimerStatus.IDLE);
         setTimeLeft(config.durationSeconds);
+        hasPlayedSoundRef.current = false;
       }
     }
   };
@@ -96,62 +141,30 @@ function App() {
     setStatus(TimerStatus.IDLE);
     setTimeLeft(newConfig.durationSeconds);
     setCurrentRound(newConfig.startRound);
+    hasPlayedSoundRef.current = false;
   };
 
   // Visual Classes
-  // Default: bg-white text-red-600
-  // Urgent: bg-red-600 text-white
   const containerClasses = isUrgent
     ? "bg-red-600 text-white"
     : "bg-white text-red-600";
     
-  // Smooth transitions for background color
   const transitionClasses = "transition-colors duration-200 ease-in-out";
 
   // Circle Progress Calculation
   const radius = 45;
   const circumference = 2 * Math.PI * radius;
-  const progress = timeLeft / config.durationSeconds;
+  const progress = config.durationSeconds > 0 ? timeLeft / config.durationSeconds : 0;
   const dashOffset = circumference * (1 - progress);
 
   return (
     <div className={`relative w-full h-screen overflow-hidden flex flex-col items-center justify-center ${containerClasses} ${transitionClasses}`}>
       
-      {/* SVG Progress Ring - Positioned absolutely to ensure centering relative to viewport */}
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <svg 
-            className="w-[95vmin] h-[95vmin] transform -rotate-90 transition-all duration-300" 
-            viewBox="0 0 100 100"
-          >
-            {/* Track */}
-            <circle
-              cx="50"
-              cy="50"
-              r={radius}
-              stroke="currentColor"
-              strokeWidth="2"
-              fill="transparent"
-              className="opacity-10"
-            />
-            {/* Progress */}
-            <circle
-              cx="50"
-              cy="50"
-              r={radius}
-              stroke="currentColor"
-              strokeWidth="3"
-              fill="transparent"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-              className={`transition-all ease-linear ${status === TimerStatus.RUNNING ? 'duration-1000' : 'duration-300'}`}
-            />
-          </svg>
-      </div>
+      {isFinished && <Confetti />}
 
       {/* Header Info */}
-      <div className="absolute top-0 left-0 right-0 p-8 flex justify-between items-start z-20">
-        <div className="flex flex-col">
+      <div className="absolute top-0 left-0 right-0 p-8 flex justify-between items-start z-30 pointer-events-none">
+        <div className="flex flex-col pointer-events-auto">
            <div className={`flex items-center gap-2 text-xl font-bold uppercase tracking-wider opacity-80 ${isUrgent ? 'text-white' : 'text-gray-400'}`}>
               <Gift className="w-6 h-6" />
               <span>White Elephant</span>
@@ -165,19 +178,61 @@ function App() {
         </div>
       </div>
 
-      {/* Main Timer Display */}
-      <div className="z-10 flex flex-col items-center justify-center select-none cursor-default relative">
-        <span 
-          className="text-[30vw] leading-none font-black font-mono tracking-tighter tabular-nums relative z-10"
-          style={{ fontVariantNumeric: 'tabular-nums' }}
-        >
-          {timeLeft}
-        </span>
+      {/* Main Timer Display - Centered Container */}
+      <div className="z-10 flex flex-col items-center justify-center relative">
         
-        {/* Status Message */}
-        <div className="h-12 mt-4 relative z-10">
+        {/* Number Wrapper - Establishes positioning context for the ring */}
+        <div className="relative flex items-center justify-center">
+            
+            {/* SVG Progress Ring - Absolute relative to number center 
+                Reduced size from 95vmin to 65vmin to prevent overlapping controls
+            */}
+            <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none`}>
+              <svg 
+                className="w-[65vmin] h-[65vmin] transform -rotate-90" 
+                viewBox="0 0 100 100"
+              >
+                {/* Track */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={radius}
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  fill="transparent"
+                  className="opacity-10"
+                />
+                {/* Progress */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={radius}
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  fill="transparent"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  className={`transition-all ease-linear ${status === TimerStatus.RUNNING ? 'duration-1000' : 'duration-300'}`}
+                />
+              </svg>
+            </div>
+
+            {/* The Countdown Number 
+                Reduced size to scale with the smaller ring
+            */}
+            <span 
+              className="text-[22vmin] leading-none font-black font-mono tracking-tighter tabular-nums relative z-20 select-none cursor-default"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              {timeLeft}
+            </span>
+        </div>
+        
+        {/* Status Message - Below the number */}
+        <div className="h-12 mt-4 relative z-20">
             {isFinished && (
-                <span className="text-4xl font-bold uppercase tracking-widest animate-pulse text-red-600">
+                <span className="text-4xl font-bold uppercase tracking-widest animate-bounce text-red-600">
                     Time's Up!
                 </span>
             )}
